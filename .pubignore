@@ -1,0 +1,30 @@
+# Files that must never be published to pub.dev.
+
+# Reference copy of the previous (method-channel) release — kept for
+# migration history only, not part of the package.
+Old/
+
+# Local tooling / assistant state
+.workbuddy-ai/
+.idea/
+*.iml
+
+# Build output and tool caches
+build/
+.dart_tool/
+pubspec.lock
+example/build/
+example/.dart_tool/
+example/.idea/
+example/*.iml
+example/pubspec.lock
+example/.flutter-plugins-dependencies
+example/android/local.properties
+example/android/.gradle/
+example/ios/Flutter/ephemeral/
+example/ios/Flutter/Generated.xcconfig
+example/ios/Flutter/flutter_export_environment.sh
+example/macos/Flutter/ephemeral/
+example/macos/Flutter/Flutter-Generated.xcconfig
+example/macos/Flutter/flutter_export_environment.sh
+coverage/

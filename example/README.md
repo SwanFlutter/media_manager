@@ -1,17 +1,22 @@
 # media_manager_example
 
-Demonstrates how to use the media_manager plugin.
+Demonstrates how to use the `media_manager` plugin.
 
-## Getting Started
+## What it shows
 
-This project is a starting point for a Flutter application.
+- Platform version and permission status (storage permission + Android "All files access")
+- Paginated tabs for Images, Videos, Audio, Documents and Archives
+- On-disk thumbnails (`getThumbnail` → `Image.file`) with infinite scroll
+- Directory browser (`getDirectories` / `getDirectoryContents`) with recursive navigation
+- Clearing the thumbnail cache
 
-A few resources to get you started if this is your first Flutter project:
+## Run
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter pub get
+flutter run
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+On Android 11+ grant "All files access" from the app header button to make
+archives and documents in `Download/` visible. On iOS the photo-library
+permission dialog is shown on first access.

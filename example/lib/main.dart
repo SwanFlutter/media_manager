@@ -41,6 +41,7 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
   List<Map<String, String>> _directories = [];
   List<Map<String, dynamic>> _directoryContents = [];
   String? _selectedDirectory;
+  final List<String> _dirHistory = [];
   int dirPage = 0;
   static const _dirPageSize = 200;
   bool _dirLoading = false;
@@ -49,13 +50,19 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
   void initState() {
     super.initState();
     _tabs = TabController(length: 7, vsync: this);
+    _tabs.addListener(_onTabChanged);
     _checkPermission();
   }
 
   @override
   void dispose() {
+    _tabs.removeListener(_onTabChanged);
     _tabs.dispose();
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (mounted) setState(() {});
   }
 
   // ── Permission ──────────────────────────────────────────────────────────
@@ -104,8 +111,8 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
     }
   }
 
-  Future<void> _loadDirectoryContents(String path, {int page = 0}) async {
-    if (_dirLoading) return;
+  Future<bool> _loadDirectoryContents(String path, {int page = 0}) async {
+    if (_dirLoading) return false;
     setState(() => _dirLoading = true);
     try {
       final contents = await _mm.getDirectoryContents(
@@ -113,13 +120,6 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
         page: page,
         pageSize: _dirPageSize,
       );
-
-      for (final item in contents) {
-        final isDir = item['isDirectory'] as bool;
-        if (!isDir) {
-          // non-directory entry
-        }
-      }
 
       setState(() {
         if (page == 0) {
@@ -131,25 +131,54 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
           dirPage = page;
         }
       });
+      return true;
     } catch (e) {
       _snack('Error: $e');
+      return false;
     } finally {
       setState(() => _dirLoading = false);
     }
   }
 
-  void _navigateUp() {
-    if (_selectedDirectory == null) return;
-    final parts = _selectedDirectory!.replaceAll('\\', '/').split('/');
-    if (parts.length > 2) {
-      parts.removeLast();
-      _loadDirectoryContents(parts.join('/'));
-    } else {
-      setState(() {
-        _selectedDirectory = null;
-        _directoryContents = [];
-      });
+  /// Opens [path] and records it in the navigation history so [_navigateUp]
+  /// can walk back to the previous folder, and finally to the directory list.
+  Future<void> _enterDirectory(String path) async {
+    final ok = await _loadDirectoryContents(path, page: 0);
+    if (ok) {
+      setState(() => _dirHistory.add(path));
     }
+  }
+
+  Future<void> _navigateUp() async {
+    if (_selectedDirectory == null) return;
+    if (_dirHistory.length > 1) {
+      _dirHistory.removeLast();
+      await _loadDirectoryContents(_dirHistory.last, page: 0);
+      return;
+    }
+    _closeDirectory();
+  }
+
+  void _closeDirectory() {
+    setState(() {
+      _dirHistory.clear();
+      _selectedDirectory = null;
+      _directoryContents = [];
+      dirPage = 0;
+    });
+  }
+
+  String _directoryTitle(String path) {
+    String norm(String p) =>
+        p.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    final current = norm(path);
+    for (final d in _directories) {
+      if (norm(d['path'] ?? '') == current) {
+        return d['name'] ?? path;
+      }
+    }
+    final parts = current.split('/').where((s) => s.isNotEmpty).toList();
+    return parts.isEmpty ? path : parts.last;
   }
 
   // ── Cache clear ─────────────────────────────────────────────────────────
@@ -186,41 +215,48 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Media Manager Demo'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.cleaning_services),
-            onPressed: _clearCache,
-            tooltip: 'Clear Thumbnail Cache',
+    final inExplorerFolder = _tabs.index == 0 && _selectedDirectory != null;
+    return PopScope(
+      canPop: !inExplorerFolder,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && inExplorerFolder) _navigateUp();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Media Manager Demo'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.cleaning_services),
+              onPressed: _clearCache,
+              tooltip: 'Clear Thumbnail Cache',
+            ),
+          ],
+          bottom: TabBar(
+            controller: _tabs,
+            isScrollable: true,
+            tabs: const [
+              Tab(text: 'Explorer', icon: Icon(Icons.folder)),
+              Tab(text: 'Images', icon: Icon(Icons.image)),
+              Tab(text: 'Videos', icon: Icon(Icons.video_file)),
+              Tab(text: 'Audio', icon: Icon(Icons.audio_file)),
+              Tab(text: 'Docs', icon: Icon(Icons.insert_drive_file)),
+              Tab(text: 'Archives', icon: Icon(Icons.folder_zip)),
+              Tab(text: 'Custom', icon: Icon(Icons.search)),
+            ],
           ),
-        ],
-        bottom: TabBar(
+        ),
+        body: TabBarView(
           controller: _tabs,
-          isScrollable: true,
-          tabs: const [
-            Tab(text: 'Explorer', icon: Icon(Icons.folder)),
-            Tab(text: 'Images', icon: Icon(Icons.image)),
-            Tab(text: 'Videos', icon: Icon(Icons.video_file)),
-            Tab(text: 'Audio', icon: Icon(Icons.audio_file)),
-            Tab(text: 'Docs', icon: Icon(Icons.insert_drive_file)),
-            Tab(text: 'Archives', icon: Icon(Icons.folder_zip)),
-            Tab(text: 'Custom', icon: Icon(Icons.search)),
+          children: [
+            _buildExplorerTab(),
+            OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.image),
+            OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.video),
+            OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.audio),
+            OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.document),
+            OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.archive),
+            _CustomFormatTab(mediaManager: _mm),
           ],
         ),
-      ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          _buildExplorerTab(),
-          OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.image),
-          OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.video),
-          OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.audio),
-          OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.document),
-          OptimizedMediaTab(mediaManager: _mm, mediaType: MediaType.archive),
-          _CustomFormatTab(mediaManager: _mm),
-        ],
       ),
     );
   }
@@ -255,17 +291,14 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
                 ),
                 Expanded(
                   child: Text(
-                    _selectedDirectory!.split(RegExp(r'[/\\]')).last,
+                    _directoryTitle(_selectedDirectory!),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close),
-                  onPressed: () => setState(() {
-                    _selectedDirectory = null;
-                    _directoryContents = [];
-                  }),
+                  onPressed: _closeDirectory,
                 ),
               ],
             ),
@@ -294,7 +327,7 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
               d['path'] ?? '',
               style: const TextStyle(fontSize: 11),
             ),
-            onTap: () => _loadDirectoryContents(d['path']!),
+            onTap: () => _enterDirectory(d['path']!),
           ),
         );
       },
@@ -326,9 +359,7 @@ class _MediaManagerScreenState extends State<MediaManagerScreen>
             ),
             title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: isDir ? null : Text(_formatSize(size)),
-            onTap: isDir
-                ? () => _loadDirectoryContents(item['path'] as String)
-                : null,
+            onTap: isDir ? () => _enterDirectory(item['path'] as String) : null,
           ),
         );
       },
@@ -423,9 +454,8 @@ class _CustomFormatTabState extends State<_CustomFormatTab>
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -463,9 +493,8 @@ class _CustomFormatTabState extends State<_CustomFormatTab>
                   'Extensions: ${_categories[_selected]?.join(', ') ?? ''}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.6),
+                    color: Theme.of(context).colorScheme.onSurface
+                        .withValues(alpha: 0.6),
                   ),
                 ),
               ),

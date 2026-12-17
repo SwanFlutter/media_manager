@@ -189,8 +189,8 @@ class MediaManager {
   /// Returns well-known public directories on the device.
   ///
   /// Each entry is a `Map<String, String>` with keys `"name"` and `"path"`.
-  /// Android returns DCIM, Pictures, Movies, Music, Downloads, Documents and
-  /// Internal Storage root.  iOS/macOS return the app sandbox directories.
+  /// Android returns Internal Storage root plus DCIM, Pictures, Movies, Music,
+  /// Downloads and Documents.  iOS/macOS return the app sandbox directories.
   ///
   /// ```dart
   /// final dirs = await MediaManager().getDirectories();
@@ -204,7 +204,8 @@ class MediaManager {
   /// Returns a single page of entries inside [path].
   ///
   /// Entries are sorted: directories first (alphabetical), then files
-  /// (alphabetical).  Each map contains:
+  /// (alphabetical); hidden entries (names starting with a dot) are skipped.
+  /// Each map contains:
   /// - `name`         – file / folder name
   /// - `path`         – absolute path
   /// - `isDirectory`  – bool

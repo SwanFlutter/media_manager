@@ -1,6 +1,6 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-import 'media_manager_method_channel.dart';
+import 'media_manager_pigeon.dart';
 import 'src/models/media_item.dart';
 import 'src/tools/media_type.dart';
 
@@ -9,16 +9,22 @@ export 'src/tools/media_type.dart';
 
 /// Abstract base class for all platform implementations.
 ///
-/// All method channels, mock implementations and future FFI
+/// All Pigeon implementations, mock implementations and future FFI
 /// implementations must extend this class.
 abstract class MediaManagerPlatform extends PlatformInterface {
   MediaManagerPlatform() : super(token: _token);
 
   static final Object _token = Object();
-  static MediaManagerPlatform _instance = MethodChannelMediaManager();
+  static MediaManagerPlatform _instance = PigeonMediaManager();
 
+  /// The instance of [MediaManagerPlatform] to use.
+  ///
+  /// Defaults to [PigeonMediaManager].
   static MediaManagerPlatform get instance => _instance;
 
+  /// Platform-specific implementations should set this with their own
+  /// platform-specific class that extends [MediaManagerPlatform] when
+  /// they register themselves.
   static set instance(MediaManagerPlatform instance) {
     PlatformInterface.verifyToken(instance, _token);
     _instance = instance;
@@ -57,7 +63,7 @@ abstract class MediaManagerPlatform extends PlatformInterface {
 
   /// Returns a single page of [MediaItem]s sorted by date-modified descending.
   ///
-  /// [type]       – filter by media category (image / video / audio / document / any).
+  /// [type]       – filter by media category (image / video / audio / document / archive / any).
   /// [extensions] – optional additional extension filter (e.g. `['pdf', 'docx']`).
   /// [page]       – zero-based page index.
   /// [pageSize]   – number of items per page (1–500, default 100).

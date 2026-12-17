@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "media_manager",
     platforms: [
-        .macOS("10.15")
+        .macOS("12.0")
     ],
     products: [
         .library(name: "media-manager", targets: ["media_manager"])

@@ -8,10 +8,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Flutter](https://img.shields.io/badge/Flutter-3.3%2B-02569B.svg?logo=flutter)](https://flutter.dev)
 [![GitHub issues](https://img.shields.io/github/issues/SwanFlutter/media_manager)](https://github.com/SwanFlutter/media_manager/issues)
-[![GitHub forks](https://img.shields.io/github/forks/SwanFlutter/media_manager)](https://github.com/SwanFlutter/media_manager/network/members)
 
-A Flutter plugin for browsing media files on Android, iOS, and macOS.  
-Provides paginated queries, on-disk thumbnail caching, directory browsing, archive discovery (zip / rar / 7z / apk …) and storage permission handling — all with zero large byte-array transfers over the method channel.
+A Flutter plugin for browsing media files on Android, iOS, and macOS.
+Provides paginated queries, on-disk thumbnail caching, directory browsing, archive discovery (zip / rar / 7z / apk …) and storage permission handling — all with zero large byte-array transfers over the channel.
 
 <img width="386" height="869" alt="media_manager screenshot" src="https://github.com/user-attachments/assets/bdec60df-446c-4b70-9b2b-66047fcd92bf" />
 
@@ -21,9 +20,9 @@ Provides paginated queries, on-disk thumbnail caching, directory browsing, archi
 
 | Platform | Min Version | Status |
 |----------|-------------|--------|
-| **Android** | API 24 (7.0) | ✅ Fully supported |
-| **iOS** | 13.0 | ✅ Fully supported |
-| **macOS** | 10.11 (El Capitan) | ✅ Fully supported |
+| **Android** | API 24 (7.0) – API 37 (Android 17) | ✅ Fully supported |
+| **iOS** | 15.0 | ✅ Fully supported |
+| **macOS** | 12.0 | ✅ Fully supported |
 | **Windows / Linux / Web** | — | ❌ Not supported |
 
 ---
@@ -32,9 +31,51 @@ Provides paginated queries, on-disk thumbnail caching, directory browsing, archi
 
 - **Paginated media queries** — images, videos, audio, documents, archives, or any custom extension. Pagination runs at the SQLite / PHFetchOptions level so only the requested page is loaded into memory.
 - **Archive discovery** — zip, rar, 7z, tar, gz, apk, epub and 20+ more. Merges a file-system scan with the MediaStore result so files in `Download/` that were never indexed still appear.
-- **On-disk thumbnail cache** — thumbnails are saved as JPEG files; only the path crosses the method channel. Cache key is `md5(uri + width + height + dateModified)`, so stale thumbnails are automatically regenerated.
-- **Directory browser** — well-known public folders and paginated directory listing.
+- **On-disk thumbnail cache** — thumbnails are saved as JPEG files; only the path crosses the channel. Cache key is `md5(uri + width + height + dateModified)`, so stale thumbnails are automatically regenerated.
+- **Directory browser** — well-known public folders and paginated directory listing with a single, consistent contract on every platform.
 - **Permission helpers** — runtime storage permission + "All files access" (MANAGE_EXTERNAL_STORAGE) detection for Android 11+.
+
+---
+
+## Package structure
+
+This package follows the current Flutter plugin layout and uses
+[Pigeon](https://pub.dev/packages/pigeon) for type-safe Dart ⇄ host bindings:
+
+```
+media_manager/
+├── lib/
+│   ├── media_manager.dart                  # public facade (MediaManager)
+│   ├── media_manager_platform_interface.dart
+│   ├── media_manager_pigeon.dart           # Pigeon implementation
+│   └── src/
+│       ├── messages.g.dart                 # generated Pigeon Dart bindings
+│       ├── models/media_item.dart          # MediaItem
+│       └── tools/media_type.dart           # MediaType
+├── pigeon/
+│   └── messages.dart                       # Pigeon API definition
+├── android/
+│   └── src/main/kotlin/com/example/media_manager/
+│       ├── MediaManagerPlugin.kt           # Pigeon host API
+│       ├── MediaStoreScanner.kt
+│       ├── ThumbnailEngine.kt
+│       └── Messages.g.kt                   # generated Pigeon Kotlin bindings
+├── ios/media_manager/Sources/media_manager/
+│   ├── MediaManagerPlugin.swift            # Pigeon host API
+│   ├── ThumbnailEngine.swift
+│   └── Messages.g.swift                    # generated Pigeon Swift bindings
+├── macos/media_manager/Sources/media_manager/
+│   ├── MediaManagerPlugin.swift            # Pigeon host API
+│   ├── ThumbnailEngine.swift
+│   └── Messages.g.swift                    # generated Pigeon Swift bindings
+└── example/                                # demo app
+```
+
+After editing `pigeon/messages.dart`, regenerate all bindings with:
+
+```bash
+dart run pigeon --input pigeon/messages.dart
+```
 
 ---
 
@@ -42,7 +83,8 @@ Provides paginated queries, on-disk thumbnail caching, directory browsing, archi
 
 ```yaml
 dependencies:
-  media_manager: ^1.0.4
+  media_manager: ^1.1.0
+```
 
 ```bash
 flutter pub get
@@ -68,11 +110,42 @@ To show archives / documents from folders like `Download/` on **Android 11+**, y
     tools:ignore="ScopedStorage" />
 ```
 
-All media permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_EXTERNAL_STORAGE`) are declared by the plugin automatically.
+All media permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_EXTERNAL_STORAGE`) are declared by the plugin manifest and merged automatically.
 
-### iOS / macOS setup
+#### Android 17 (API 37)
 
-No additional setup required.
+The plugin is compiled against **Android 17 (API 37)** and supports every API level from 24 through 37. Android 17 introduces no changes to `MediaStore`, storage permissions or scoped storage, so the permission flow and queries behave identically to Android 13–16. To build your app against API 37 as well, set in `android/app/build.gradle.kts`:
+
+```kotlin
+android {
+    compileSdk = 37
+    defaultConfig {
+        targetSdk = 37
+    }
+}
+```
+
+> Note: `flutter.compileSdkVersion` / `flutter.targetSdkVersion` currently still default to `36` in the Flutter tool, so opt in explicitly if you want your app to target Android 17.
+
+### iOS setup
+
+Add the photo library usage description to `ios/Runner/Info.plist`:
+
+```xml
+<key>NSPhotoLibraryUsageDescription</key>
+<string>This app needs access to your photo library to browse images and videos.</string>
+```
+
+### macOS setup
+
+For sandboxed macOS apps that use `requestStoragePermission()` (which presents an
+`NSOpenPanel`), add the user-selected read-only entitlement to both
+`DebugProfile.entitlements` and `Release.entitlements`:
+
+```xml
+<key>com.apple.security.files.user-selected.read-only</key>
+<true/>
+```
 
 ---
 
@@ -161,8 +234,8 @@ if (!granted) {
 
 ### 4. `hasAllFilesAccess()`
 
-Reports whether the "All files access" special setting (MANAGE_EXTERNAL_STORAGE) is active.  
-Required on **Android 11+** to scan `Download/`, `Documents/` and other folders for archives and custom file types.  
+Reports whether the "All files access" special setting (MANAGE_EXTERNAL_STORAGE) is active.
+Required on **Android 11+** to scan `Download/`, `Documents/` and other folders for archives and custom file types.
 Always returns `true` on Android ≤10, iOS and macOS.
 
 ```dart
@@ -291,7 +364,7 @@ for (final item in images) {
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | `int` | MediaStore row ID (Android) or asset ID (iOS) |
-| `uri` | `String` | `content://` URI (Android) or absolute path (iOS/macOS) |
+| `uri` | `String` | `content://` URI (Android), `ph://` URI (iOS) or absolute path (macOS) |
 | `name` | `String` | Display name including extension |
 | `size` | `int` | File size in bytes |
 | `dateModified` | `int` | Last-modified timestamp in **ms** since epoch |
@@ -302,6 +375,10 @@ for (final item in images) {
 | `duration` | `int` | Audio/video duration in **ms** (0 if unavailable) |
 | `path` | `String?` | Absolute file-system path when available |
 | `kind` | `String` | Derived: `"image"` \| `"video"` \| `"audio"` |
+
+> Pagination inputs are normalized in Dart and clamped on the host:
+> negative `page` values are treated as `0`, and `pageSize` is clamped to
+> `1–500` for media queries and `1–1000` for directory listings.
 
 ---
 
@@ -328,11 +405,6 @@ final List<MediaItem> apks = await mm.getArchiveFiles(
   extensions: ['apk'],
   page: 0,
 );
-
-for (final a in archives) {
-  final ext = a.name.split('.').last.toUpperCase();
-  print('[$ext] ${a.name}  ${(a.size / 1024).toStringAsFixed(1)} KB');
-}
 ```
 
 ---
@@ -413,9 +485,10 @@ Returns well-known public folders as a `List<Map<String, String>>` with keys `"n
 ```dart
 final List<Map<String, String>> dirs = await mm.getDirectories();
 
-// Android returns: Internal Storage, DCIM, Pictures, Movies, Music,
-//                  Downloads, Documents
-// iOS/macOS return app sandbox directories
+// Android: Internal Storage root, then existing public folders —
+//          DCIM, Pictures, Movies, Music, Downloads, Documents
+// iOS:     Documents, Downloads, Caches, tmp (existing sandbox folders)
+// macOS:   Home, Desktop, Documents, Downloads, Pictures, Movies, Music
 
 for (final d in dirs) {
   print('📁 ${d['name']}: ${d['path']}');
@@ -430,7 +503,14 @@ final contents = await mm.getDirectoryContents(path: dcim['path']!);
 
 ### 13. `getDirectoryContents()`
 
-Returns a paginated listing of one directory. Sorted: folders first (alphabetical), then files (alphabetical).
+Returns a paginated listing of one directory. The same contract is enforced on
+every platform:
+
+- directories come first, then files (case-insensitive alphabetical order);
+- hidden entries (names starting with `.`) are skipped;
+- directories report `size: 0` and `extension: ""`;
+- a missing or non-directory path throws `FILE_ACCESS_ERROR`;
+- negative `page` is treated as `0` and `pageSize` is clamped to `1–1000`.
 
 ```dart
 // List the Downloads folder, page 0
@@ -718,165 +798,6 @@ class _MyAppState extends State<MyApp> {
 
 ---
 
-## Archive browser example
-
-```dart
-class ArchiveBrowserPage extends StatefulWidget {
-  const ArchiveBrowserPage({super.key});
-  @override
-  State<ArchiveBrowserPage> createState() => _ArchiveBrowserPageState();
-}
-
-class _ArchiveBrowserPageState extends State<ArchiveBrowserPage> {
-  final _mm = MediaManager();
-  List<MediaItem> _archives = [];
-  int _total = 0;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    _total = await _mm.getArchiveCount();
-    _archives = await _mm.getArchiveFiles(page: 0, pageSize: 100);
-    if (mounted) setState(() => _loading = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Archives ($_total)'),
-        actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _archives.length,
-              itemBuilder: (ctx, i) {
-                final item = _archives[i];
-                final ext = item.name.split('.').last.toUpperCase();
-                final kb = (item.size / 1024).toStringAsFixed(1);
-                return ListTile(
-                  leading: CircleAvatar(child: Text(ext, style: const TextStyle(fontSize: 9))),
-                  title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('$kb KB'),
-                );
-              },
-            ),
-    );
-  }
-}
-```
-
----
-
-## Directory browser example
-
-```dart
-class DirectoryBrowserPage extends StatefulWidget {
-  final String? initialPath;
-  const DirectoryBrowserPage({super.key, this.initialPath});
-  @override
-  State<DirectoryBrowserPage> createState() => _DirectoryBrowserPageState();
-}
-
-class _DirectoryBrowserPageState extends State<DirectoryBrowserPage> {
-  final _mm = MediaManager();
-  List<Map<String, dynamic>> _entries = [];
-  String _currentPath = '';
-  bool _loading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialPath != null) {
-      _browse(widget.initialPath!);
-    } else {
-      _loadRoots();
-    }
-  }
-
-  Future<void> _loadRoots() async {
-    setState(() => _loading = true);
-    final dirs = await _mm.getDirectories();
-    // Convert to a list of directory entries for display
-    setState(() {
-      _entries = dirs.map((d) => {
-        'name': d['name'],
-        'path': d['path'],
-        'isDirectory': true,
-        'size': 0,
-        'extension': '',
-      }).toList();
-      _loading = false;
-    });
-  }
-
-  Future<void> _browse(String path) async {
-    setState(() { _loading = true; _currentPath = path; });
-    final contents = await _mm.getDirectoryContents(
-      path: path,
-      page: 0,
-      pageSize: 300,
-    );
-    if (mounted) setState(() { _entries = contents; _loading = false; });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_currentPath.isEmpty
-            ? 'Storage'
-            : _currentPath.split('/').last),
-        leading: _currentPath.isNotEmpty
-            ? BackButton(onPressed: () => setState(() {
-                _currentPath = _currentPath.substring(
-                    0, _currentPath.lastIndexOf('/'));
-                if (_currentPath.isEmpty) _loadRoots();
-                else _browse(_currentPath);
-              }))
-            : null,
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _entries.length,
-              itemBuilder: (ctx, i) {
-                final e = _entries[i];
-                final isDir = e['isDirectory'] as bool;
-                final name = e['name'] as String;
-                final size = e['size'] as int;
-                final ext = (e['extension'] as String).toUpperCase();
-                return ListTile(
-                  leading: Icon(
-                    isDir ? Icons.folder : Icons.insert_drive_file,
-                    color: isDir ? Colors.amber : Colors.blue,
-                  ),
-                  title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: isDir
-                      ? null
-                      : Text('$ext  ${(size / 1024).toStringAsFixed(1)} KB'),
-                  onTap: isDir
-                      ? () => _browse(e['path'] as String)
-                      : null,
-                );
-              },
-            ),
-    );
-  }
-}
-```
-
----
-
 ## Error codes
 
 | Code | Thrown by | Meaning |
@@ -902,7 +823,6 @@ try {
 ```
 
 ---
-
 
 ## License
 

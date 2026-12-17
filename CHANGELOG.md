@@ -1,3 +1,43 @@
+## 1.1.0
+
+### Migration — new Flutter plugin structure (Pigeon)
+
+* Migrated the entire plugin from the legacy `MethodChannel` bridge to the current Flutter plugin template with **Pigeon** bindings (`pigeon/messages.dart` → generated `lib/src/messages.g.dart`, `Messages.g.kt`, `Messages.g.swift`).
+* **Public Dart API is unchanged** (`MediaManager`, `MediaItem`, `MediaType`, `MediaManagerPlatform`, same method names, defaults and error codes) — drop-in upgrade for existing apps.
+* New Dart layout: `lib/media_manager_pigeon.dart` (Pigeon implementation), `lib/src/messages.g.dart` (generated), `lib/src/models/media_item.dart`, `lib/src/tools/media_type.dart`. The old `media_manager_method_channel.dart` and `isolate_worker.dart` are gone.
+* Pigeon host API now uses typed data classes (`MediaItemData`, `DirectoryData`, `DirectoryEntryData`) instead of untyped maps, and async methods (`suspend` on Kotlin, `async throws` on Swift) instead of manual `SafeResult` wrappers.
+* **Android** — `MediaManagerPlugin` implements `MediaManagerPluginApi` with coroutines on `Dispatchers.IO`; `MediaStoreScanner` and `ThumbnailEngine` ported into the new source tree; permission prompts bridged with `suspendCancellableCoroutine`; manifest permissions restored; Gradle dependencies for `exifinterface`, `annotation` and `kotlinx-coroutines-android` added.
+* **iOS / macOS** — `MediaManagerPlugin` implements the generated Pigeon protocol with `async`/`await`; `ThumbnailEngine` ported into `Sources/media_manager/`; podspecs updated to `1.1.0` with real metadata, deployment targets aligned with `Package.swift` (iOS 15.0 / macOS 12.0) and the privacy manifest resource bundle enabled.
+* Example app rebuilt to demonstrate paginated tabs (Images / Videos / Audio / Documents / Archives), thumbnails, permission flow and the directory browser.
+
+### Bug Fixes — folder / directory browsing logic
+
+* **Hidden entries are now skipped on Android too** — `getDirectoryContents` filters names starting with `.` on every platform (previously only iOS/macOS did).
+* **Consistent sorting** — directories first, then files, case-insensitive alphabetical with a stable tie-breaker on Android, iOS and macOS.
+* **Directory entries report `size: 0` and `extension: ""`** on every platform (Android previously returned the folder's own size).
+* **Paging is normalized and clamped** — negative `page` is treated as `0`, `pageSize` is clamped to `1–500` for media queries and `1–1000` for directory listings, in both Dart and the hosts; huge pages can no longer overflow offset calculations.
+* **Path handling** — trailing separators are trimmed, blank paths fall back to the platform root, and missing / non-directory paths throw `FILE_ACCESS_ERROR` consistently (previously different exception types/messages per platform).
+* **Extension filters are normalized in Dart** — trimmed, lowercased, leading dots stripped and de-duplicated before reaching the host.
+* **`getDirectories()` returns only existing directories**, de-duplicated by canonical path; Android keeps Internal Storage root first followed by existing public folders, iOS returns Documents / Downloads / Caches / tmp and macOS returns the existing home sub-folders.
+* **Example app Explorer navigation fixed** — the back arrow and the system back button now walk back through the folders you actually opened and return to the directory list from a storage root (previously pressing back at `/storage/emulated/0` climbed to `/storage/emulated` and showed "Directory is empty"); the header shows the root's display name ("Internal Storage" instead of "0"); system back inside a folder no longer exits the app.
+
+### Android 17 (API 37) support
+
+* **`compileSdk` bumped to 37** in `android/build.gradle.kts` — the plugin now compiles against Android 17 while keeping `minSdk = 24`, so it runs on API 24–37.
+* **Example app** now explicitly sets `compileSdk = 37` and `targetSdk = 37` (Flutter's bundled defaults are still API 36) and builds successfully against the Android 17 SDK.
+* Verified Android 17 behavior changes: no changes to `MediaStore`, scoped storage, `READ_MEDIA_*` / `MANAGE_EXTERNAL_STORAGE` permissions or the photo picker — existing permission and query code paths are compatible without modification.
+* Documented Android 17 support and opt-in Gradle snippet in `README.md`.
+
+### Documentation & Maintenance
+
+* Rewrote `README.md` for the new structure (package layout, Pigeon regeneration command, iOS `NSPhotoLibraryUsageDescription`, macOS user-selected entitlement, standardized directory contract, pagination clamping).
+* Updated unit tests for the Pigeon implementation (argument forwarding, data mapping, extension normalization, paging clamps, error propagation).
+* Replaced the stale example widget test with an Explorer navigation test (enter folder → subfolder → back arrow → back, system back, root-level back) backed by a fake `MediaManagerPlatform`.
+* Added `.pubignore` and analyzer excludes so the legacy `Old/` reference folder is not analyzed or published.
+* Example: added iOS photo-library usage description and macOS `com.apple.security.files.user-selected.read-only` entitlements.
+
+---
+
 ## 1.0.4
 
 * fix publish

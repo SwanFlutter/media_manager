@@ -1,6 +1,6 @@
 name: media_manager
 description: "A Flutter plugin for managing media files on Android, iOS, and macOS — paginated queries, on-disk thumbnail cache, and storage permission handling."
-version: 1.0.4
+version: 1.1.0
 homepage: "https://github.com/SwanFlutter/media_manager"
 repository: "https://github.com/SwanFlutter/media_manager"
 issue_tracker: "https://github.com/SwanFlutter/media_manager/issues"
@@ -13,21 +13,24 @@ topics:
   - audio
 
 environment:
-  sdk: ^3.12.2
+  sdk: ^3.14.3
   flutter: '>=3.3.0'
 
 dependencies:
   flutter:
     sdk: flutter
+  meta: ^1.19.0
   plugin_platform_interface: ^2.1.8
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  pigeon: ^29.0.1
 
 
 flutter:
+
 
   plugin:
     platforms:
@@ -38,4 +41,5 @@ flutter:
         pluginClass: MediaManagerPlugin
       macos:
         pluginClass: MediaManagerPlugin
+
 
