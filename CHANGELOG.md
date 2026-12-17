@@ -30,7 +30,7 @@
 
 ### Documentation & Maintenance
 
-* Rewrote `README.md` for the new structure (package layout, Pigeon regeneration command, iOS `NSPhotoLibraryUsageDescription`, macOS user-selected entitlement, standardized directory contract, pagination clamping).
+* Rewrote `README.md` for the new structure (package layout, Pigeon regeneration command, iOS `NSPhotoLibraryUsageDescription`, macOS user-selected entitlement, standardized directory contract, pagination clamping) and added a complete **Directory browser example** widget (roots list → enter folder → back arrow / system back).
 * Updated unit tests for the Pigeon implementation (argument forwarding, data mapping, extension normalization, paging clamps, error propagation).
 * Replaced the stale example widget test with an Explorer navigation test (enter folder → subfolder → back arrow → back, system back, root-level back) backed by a fake `MediaManagerPlatform`.
 * Added `.pubignore` and analyzer excludes so the legacy `Old/` reference folder is not analyzed or published.

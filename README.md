@@ -553,6 +553,8 @@ final page2 = await mm.getDirectoryContents(
 | `dateModified` | `int` | Epoch ms |
 | `extension` | `String` | Lowercase extension, empty for directories |
 
+> See the [Directory browser example](#directory-browser-example) for a complete widget that lists roots, enters folders, and navigates back.
+
 ---
 
 ## `MediaType` values
@@ -743,6 +745,179 @@ class _ThumbnailTileState extends State<_ThumbnailTile> {
     color: Colors.grey[200],
     child: Icon(icon, color: Colors.grey[400]),
   );
+}
+```
+
+---
+
+## Directory browser example
+
+A complete folder browser: lists the well-known roots from `getDirectories()`,
+opens a folder with `getDirectoryContents()`, walks back through visited folders
+with the back arrow or the system back button, and returns to the roots list
+from a storage root.
+
+> On Android 11+ reading arbitrary folders (like `Download/` or `Documents/`)
+> requires the "All files access" setting — check `hasAllFilesAccess()` and
+> call `openAllFilesAccessSettings()` if needed (see the permission example below).
+
+```dart
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:media_manager/media_manager.dart';
+
+class DirectoryBrowserPage extends StatefulWidget {
+  const DirectoryBrowserPage({super.key});
+
+  @override
+  State<DirectoryBrowserPage> createState() => _DirectoryBrowserPageState();
+}
+
+class _DirectoryBrowserPageState extends State<DirectoryBrowserPage> {
+  final _mm = MediaManager();
+  List<Map<String, String>> _roots = [];
+  List<Map<String, dynamic>> _entries = [];
+  final List<String> _history = [];
+  String? _current;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoots();
+  }
+
+  Future<void> _loadRoots() async {
+    setState(() => _loading = true);
+    try {
+      final roots = await _mm.getDirectories();
+      if (mounted) setState(() => _roots = roots);
+    } on PlatformException catch (e) {
+      _snack('Error ${e.code}: ${e.message}');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Loads [path] and, when [push] is true, records it in the back history.
+  Future<void> _enter(String path, {bool push = true}) async {
+    setState(() => _loading = true);
+    try {
+      final entries = await _mm.getDirectoryContents(path: path, pageSize: 200);
+      if (!mounted) return;
+      setState(() {
+        _current = path;
+        _entries = entries;
+        if (push) _history.add(path);
+      });
+    } on PlatformException catch (e) {
+      _snack('Error ${e.code}: ${e.message}');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _goBack() async {
+    if (_current == null) return;
+    if (_history.length > 1) {
+      _history.removeLast();
+      await _enter(_history.last, push: false);
+    } else {
+      // At a storage root: return to the roots list.
+      setState(() {
+        _history.clear();
+        _current = null;
+        _entries = [];
+      });
+    }
+  }
+
+  String _titleFor(String path) {
+    for (final r in _roots) {
+      if (r['path'] == path) return r['name'] ?? path;
+    }
+    final parts =
+        path.replaceAll('\\', '/').split('/').where((s) => s.isNotEmpty);
+    return parts.isEmpty ? path : parts.last;
+  }
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _current == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_current == null ? 'Folders' : _titleFor(_current!)),
+          leading: _current == null
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _goBack,
+                ),
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _current == null
+                ? _rootList()
+                : _entryList(),
+      ),
+    );
+  }
+
+  Widget _rootList() {
+    return ListView.builder(
+      itemCount: _roots.length,
+      itemBuilder: (ctx, i) {
+        final d = _roots[i];
+        return ListTile(
+          leading: const Icon(Icons.folder, color: Colors.amber),
+          title: Text(d['name'] ?? ''),
+          subtitle: Text(d['path'] ?? ''),
+          onTap: () => _enter(d['path']!),
+        );
+      },
+    );
+  }
+
+  Widget _entryList() {
+    if (_entries.isEmpty) {
+      return const Center(child: Text('This folder is empty'));
+    }
+    return ListView.builder(
+      itemCount: _entries.length,
+      itemBuilder: (ctx, i) {
+        final e = _entries[i];
+        final isDir = e['isDirectory'] as bool;
+        final ext = e['extension'] as String? ?? '';
+        final size = e['size'] as int? ?? 0;
+        return ListTile(
+          leading: Icon(
+            isDir ? Icons.folder : Icons.insert_drive_file,
+            color: isDir ? Colors.amber : Colors.blue,
+          ),
+          title: Text(e['name'] as String),
+          subtitle: isDir
+              ? null
+              : Text(ext.isEmpty ? '$size B' : '.$ext · $size B'),
+          onTap: isDir
+              ? () => _enter(e['path'] as String)
+              : () {
+                  // Handle files with your own viewer / opener.
+                  _snack('Selected: ${e['path']}');
+                },
+        );
+      },
+    );
+  }
 }
 ```
 
